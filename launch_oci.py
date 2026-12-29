@@ -1,6 +1,7 @@
 import os
 import sys
 import tempfile
+import time
 import oci
 
 
@@ -47,7 +48,6 @@ def find_ubuntu_arm_image(compute, compartment_id: str, shape: str) -> oci.core.
         sort_by="TIMECREATED",
         sort_order="DESC",
     ).data
-    # Prefer standard (non-minimal) Ubuntu 24.04 ARM64 image
     standard = [img for img in images if "minimal" not in (img.display_name or "").lower()]
     if standard:
         return standard[0]
@@ -116,7 +116,6 @@ def main():
     primary_memory = float(os.environ.get("OCI_MEMORY_GB", "12").strip() or "12")
     dry_run = os.environ.get("DRY_RUN", "false").strip().lower() == "true"
 
-    # Write private key temporarily with strict permissions
     key_fd, key_path = tempfile.mkstemp(prefix="oci_key_", suffix=".pem")
     try:
         os.chmod(key_path, 0o600)
@@ -133,7 +132,7 @@ def main():
         if existing:
             print(
                 f"ALREADY EXISTS: '{existing.display_name}' is already {existing.lifecycle_state} "
-                f"(OCID: {existing.id}). Skipping launch — you can disable this workflow now."
+                f"(OCID: {existing.id}). Skipping launch — disable this workflow now."
             )
             return
 
@@ -154,7 +153,7 @@ def main():
             print(f"DRY RUN OK: Auth, AD, and image verified. Would try shapes: {attempts}")
             return
 
-        for ocpus, mem_gb in attempts:
+        for idx, (ocpus, mem_gb) in enumerate(attempts):
             print(f"Trying {shape}: {int(ocpus)} OCPU / {int(mem_gb)} GB RAM / {boot_volume_gb} GB disk...")
             try:
                 inst = try_launch(
@@ -180,14 +179,17 @@ def main():
             except oci.exceptions.ServiceError as err:
                 if is_capacity_error(err):
                     print(f"Out of capacity for {int(ocpus)} OCPU / {int(mem_gb)} GB: {err.message}")
+                    if idx < len(attempts) - 1:
+                        print("Waiting 60 seconds before trying fallback shape...")
+                        time.sleep(60)
                     continue
                 if err.status == 429 or (err.code or "").lower() == "toomanyrequests":
-                    print(f"Rate limited by Oracle API ({err.code}). Will retry next hour.")
+                    print(f"Rate limited by Oracle API ({err.code}). Will retry in 5 minutes.")
                     return
                 print(f"OCI ServiceError ({err.status} {err.code}): {err.message}")
                 sys.exit(1)
 
-        print("All shapes are out of capacity right now. Will retry automatically next hour.")
+        print("All shapes are out of capacity right now. Will retry automatically in 5 minutes.")
     finally:
         if os.path.exists(key_path):
             os.remove(key_path)
