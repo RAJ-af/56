@@ -2,8 +2,8 @@ name: Oracle VPS Auto Retry
 
 on:
   schedule:
-    - cron: '0 * * * *'   # Every 1 hour (UTC)
-  workflow_dispatch:       # Manual "Run workflow" button for testing
+    - cron: '*/5 * * * *'   # Har 5 minute me try
+  workflow_dispatch:         # Manual "Run workflow" button
 
 permissions:
   contents: read
@@ -42,3 +42,4 @@ jobs:
           OCI_MEMORY_GB: '12'
           OCI_BOOT_VOLUME_GB: '100'
         run: python3 launch_oci.py
+        
