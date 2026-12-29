@@ -145,9 +145,9 @@ def main():
         image = find_ubuntu_arm_image(compute, compartment_id, shape)
         print(f"Region: {config['region']} | AD: {ad_name} | Image: {image.display_name}")
 
-        attempts = [(primary_ocpus, primary_memory)]
-        if (primary_ocpus, primary_memory) != (1.0, 6.0):
-            attempts.append((1.0, 6.0))
+        run_num = int(os.environ.get("GITHUB_RUN_NUMBER", "0"))
+        attempts = [(primary_ocpus, primary_memory)] if run_num % 2 == 0 else [(1.0, 6.0)]
+        
 
         if dry_run:
             print(f"DRY RUN OK: Auth, AD, and image verified. Would try shapes: {attempts}")
